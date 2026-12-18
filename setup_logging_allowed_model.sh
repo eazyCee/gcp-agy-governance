@@ -6,6 +6,7 @@ set -euo pipefail
 # ==============================================================================
 PROJECT_ID="${PROJECT_ID:-YOUR_PROJECT_ID}"
 VERTEX_LOCATION="${VERTEX_LOCATION:-global}"      # Endpoint Antigravity uses: "global" or e.g. "us-central1"
+BQ_LOCATION="${BQ_LOCATION:-US}"
 BQ_DATASET="${BQ_DATASET:-antigravity_logs}"
 BQ_TABLE="${BQ_TABLE:-gemini_req_resp_logs}"
 
@@ -54,7 +55,7 @@ rm -f "${POLICY_FILE}"
 
 echo "==> 3. Creating BigQuery dataset for request-response logs..."
 if ! bq --project_id="${PROJECT_ID}" show "${BQ_DATASET}" >/dev/null 2>&1; then
-  bq --project_id="${PROJECT_ID}" mk --dataset "${PROJECT_ID}:${BQ_DATASET}"
+  bq --project_id="${PROJECT_ID}" mk --dataset --location="${BQ_LOCATION}" "${PROJECT_ID}:${BQ_DATASET}"
 fi
 
 echo "==> 4. Enabling Vertex AI Request-Response Logging to BigQuery..."

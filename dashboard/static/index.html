@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antigravity &amp; GE Token Governance</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #FBFBFA;
+      --surface: #FFFFFF;
+      --surface-muted: #F7F6F3;
+      --border: #EAEAEA;
+      --text: #111111;
+      --text-body: #2F3437;
+      --text-muted: #787774;
+      --badge-green-bg: #EDF3EC;
+      --badge-green-fg: #346538;
+      --badge-yellow-bg: #FBF3DB;
+      --badge-yellow-fg: #956400;
+      --badge-blue-bg: #E1F3FE;
+      --badge-blue-fg: #1F6C9F;
+      --badge-red-bg: #FDEBEC;
+      --badge-red-fg: #9F2F2D;
+      --font-sans: 'SF Pro Display', 'Helvetica Neue', system-ui, -apple-system, sans-serif;
+      --font-serif: 'Newsreader', Georgia, serif;
+      --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text-body);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 40px 24px 72px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-size: 36px;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+      color: var(--text);
+      margin: 0;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: #111111;
+      color: #FFFFFF;
+    }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      font-size: 12px;
+      color: var(--text-body);
+      cursor: pointer;
+      user-select: none;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 120ms ease, background 120ms ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: #111111;
+      color: #FFFFFF;
+      border-color: #111111;
+    }
+    .btn-primary:hover { background: #333333; }
+    .readiness-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 900px) {
+      .readiness-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .readiness-grid { grid-template-columns: 1fr; }
+    }
+    .readiness-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .readiness-title {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .readiness-detail {
+      font-size: 12px;
+      color: var(--text-body);
+      word-break: break-word;
+    }
+    .readiness-detail a {
+      color: var(--badge-blue-fg);
+      text-decoration: underline;
+    }
+    .badge {
+      display: inline-block;
+      border-radius: 9999px;
+      padding: 2px 8px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .badge-green { background: var(--badge-green-bg); color: var(--badge-green-fg); }
+    .badge-yellow { background: var(--badge-yellow-bg); color: var(--badge-yellow-fg); }
+    .badge-blue { background: var(--badge-blue-bg); color: var(--badge-blue-fg); }
+    .badge-red { background: var(--badge-red-bg); color: var(--badge-red-fg); }
+    .badge-neutral { background: var(--surface-muted); color: var(--text-muted); }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 10px 16px;
+      font-size: 13px;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      color: var(--text);
+      border-bottom-color: #111111;
+      font-weight: 500;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 22px;
+      transition: box-shadow 200ms ease;
+    }
+    .card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .bento-two {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 860px) { .bento-two { grid-template-columns: 1fr; } }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 14px;
+      gap: 12px;
+    }
+    .card-title {
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 400;
+      color: var(--text);
+      margin: 0;
+    }
+    .card-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .chart-box {
+      position: relative;
+      height: 240px;
+      width: 100%;
+    }
+    .fallback-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 8px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 90px 1fr 78px;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .bar-track {
+      height: 10px;
+      background: var(--surface-muted);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: #2F3437;
+    }
+    .comp-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 8px;
+    }
+    .comp-item-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 5px;
+    }
+    .comp-item-head span:last-child {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text);
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-body);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    .num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .empty-state {
+      padding: 24px 16px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text-body);
+    }
+    pre.sql-block {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text);
+      margin: 0;
+    }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="eyebrow" id="project-eyebrow">GCP Project: loading...</div>
+        <h1>Antigravity &amp; GE Token Governance</h1>
+        <div class="subtitle">Unified attribution across Gemini Enterprise (BAIC: Regular Quota, Seat Overage, Non-Seat PAYG) and Direct-to-Vertex PayGo.</div>
+      </div>
+      <div class="controls">
+        <div class="seg-group" id="days-selector">
+          <button class="seg-btn" data-days="7">7D</button>
+          <button class="seg-btn active" data-days="30">30D</button>
+          <button class="seg-btn" data-days="90">90D</button>
+        </div>
+        <label class="toggle-label">
+          <input type="checkbox" id="agy-only-toggle" checked />
+          <span>Antigravity client filter (Vertex)</span>
+        </label>
+        <button class="btn" id="export-csv-btn">Export CSV</button>
+        <button class="btn btn-primary" id="refresh-btn">Refresh</button>
+      </div>
+    </header>
+
+    <section class="readiness-grid" id="readiness-grid"></section>
+
+    <nav class="tabs" id="nav-tabs">
+      <button class="tab-btn active" data-tab="overview">Overview</button>
+      <button class="tab-btn" data-tab="ge">GE / Business AI Code</button>
+      <button class="tab-btn" data-tab="vertex">Direct-to-Vertex PayGo</button>
+      <button class="tab-btn" data-tab="unified">Unified Attribution &amp; SQL</button>
+    </nav>
+
+    <section class="tab-panel active" id="tab-overview">
+      <div class="kpi-grid" id="overview-kpis"></div>
+      <div class="bento-two">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Daily Token Consumption</h2>
+            <span class="card-meta">GE Regular vs GE Overage/PAYG vs Direct Vertex</span>
+          </div>
+          <div class="chart-box" id="daily-chart-wrap">
+            <canvas id="dailyChart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Token Composition</h2>
+            <span class="card-meta">GE + Vertex combined</span>
+          </div>
+          <div class="comp-list" id="composition-bars"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Active Models &amp; Quota Pools</h2>
+          <span class="card-meta">Cloud Monitoring (GE/BAIC) + BigQuery (Direct Vertex)</span>
+        </div>
+        <div class="table-wrap" id="overview-models-table"></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-ge">
+      <div class="stack">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">GE / BAIC Project Metrics (Cloud Monitoring)</h2>
+            <span class="card-meta">Works even when Metadata logging is disabled</span>
+          </div>
+          <div class="table-wrap" id="ge-monitoring-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">GE / BAIC Per-User &amp; Overage Attribution (Cloud Logging)</h2>
+            <span class="card-meta">businessaicode.googleapis.com/inference_response</span>
+          </div>
+          <div id="ge-user-table"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-vertex">
+      <div class="stack">
+        <div class="kpi-grid" id="vertex-kpis"></div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Direct-to-Vertex PayGo Usage by User &amp; Model</h2>
+            <span class="card-meta" id="vertex-table-meta">antigravity_logs.gemini_req_resp_logs</span>
+          </div>
+          <div id="vertex-table"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-unified">
+      <div class="stack">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Unified Attribution (v_unified_token_usage)</h2>
+            <span class="card-meta">Combined GE BAIC + Direct Vertex PayGo</span>
+          </div>
+          <div id="unified-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">BigQuery SQL: GE Overage &amp; Non-Seat GE PayGo</h2>
+            <button class="btn" onclick="copySql('sql-ge', this)">Copy SQL</button>
+          </div>
+          <pre class="sql-block" id="sql-ge"></pre>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">BigQuery SQL: Direct-to-Vertex PayGo (Antigravity-Filtered + Thoughts)</h2>
+            <button class="btn" onclick="copySql('sql-vertex', this)">Copy SQL</button>
+          </div>
+          <pre class="sql-block" id="sql-vertex"></pre>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span id="footer-source">Sources: Cloud Monitoring BAIC + Linked Log Analytics + Vertex Req/Resp BQ</span>
+      <span id="footer-timestamp">Updated: -</span>
+    </footer>
+  </div>
+
+  <script>
+    let state = { days: 30, agyOnly: true, data: null, chart: null };
+
+    const fmtInt = (n) => Number(n || 0).toLocaleString('en-US');
+    const fmtUsd = (n) => '$' + Number(n || 0).toFixed(4);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function quotaBadge(q) {
+      if (q === 'OVERAGE_QUOTA') return '<span class="badge badge-yellow">OVERAGE_QUOTA</span>';
+      if (q === 'REGULAR_QUOTA') return '<span class="badge badge-green">REGULAR_QUOTA</span>';
+      if (q === 'DIRECT_PAYGO') return '<span class="badge badge-blue">DIRECT_PAYGO</span>';
+      return `<span class="badge badge-neutral">${esc(q || 'UNKNOWN')}</span>`;
+    }
+
+    function trackBadge(t) {
+      if (t === 'GE_BAIC') return '<span class="badge badge-green">GE / BAIC</span>';
+      if (t === 'DIRECT_VERTEX_PAYGO') return '<span class="badge badge-blue">Direct Vertex</span>';
+      return `<span class="badge badge-neutral">${esc(t)}</span>`;
+    }
+
+    async function loadData() {
+      const btn = document.getElementById('refresh-btn');
+      btn.textContent = 'Loading...';
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/overview?days=${state.days}&agy_only=${state.agyOnly}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        state.data = await res.json();
+        renderAll();
+      } catch (err) {
+        document.getElementById('readiness-grid').innerHTML =
+          `<div class="readiness-card" style="grid-column:1/-1"><div class="readiness-title">Error loading telemetry <span class="badge badge-red">Error</span></div><div class="readiness-detail">${esc(err.message)}</div></div>`;
+      } finally {
+        btn.textContent = 'Refresh';
+        btn.disabled = false;
+      }
+    }
+
+    function renderReadiness(d) {
+      const r = d.readiness || {};
+      const baicMon = d.baic_monitoring || {};
+      const baicLogs = d.baic_logs || {};
+      const vtx = d.vertex_paygo || {};
+      const cfg = d.config || {};
+
+      let metaBadge = '<span class="badge badge-neutral">Unknown</span>';
+      let metaDetail = 'Check Gemini Enterprise Settings in Cloud Console.';
+      if (r.metadataLoggingEnabled === true) {
+        metaBadge = '<span class="badge badge-green">Enabled</span>';
+        metaDetail = 'GE per-user inference_response logging active.';
+      } else if (r.metadataLoggingEnabled === false) {
+        metaBadge = '<span class="badge badge-yellow">Off</span>';
+        metaDetail = `Per-user GE logs require <a href="${esc(r.consoleSettingsUrl)}" target="_blank" rel="noopener">Enable Metadata logging</a> in Console.`;
+      } else if (r.status === 'check_in_console') {
+        metaBadge = '<span class="badge badge-yellow">Check Console</span>';
+        metaDetail = `Verify in <a href="${esc(r.consoleSettingsUrl)}" target="_blank" rel="noopener">Gemini Enterprise Settings</a>.`;
+      }
+
+      const bqGeStatus = baicLogs.status;
+      const bqGeRows = (baicLogs.rows || []).length;
+      const bqGeBadge = bqGeStatus === 'ok'
+        ? '<span class="badge badge-green">Connected</span>'
+        : (bqGeStatus === 'not_configured'
+          ? '<span class="badge badge-neutral">Not Linked</span>'
+          : '<span class="badge badge-red">Error</span>');
+      const bqGeDetail = bqGeStatus === 'ok'
+        ? `<span class="mono">${bqGeRows}</span> aggregated GE user rows.`
+        : (bqGeStatus === 'not_configured'
+          ? `Run <code>./deploy.sh analytics</code> to link <code>${esc(cfg.bq_baic_view || 'agy_log_analytics._Default')}</code>.`
+          : esc(baicLogs.error));
+
+      const vtxStatus = vtx.status;
+      const vtxRows = (vtx.rows || []).length;
+      const vtxBadge = vtxStatus === 'ok'
+        ? '<span class="badge badge-blue">Connected</span>'
+        : (vtxStatus === 'not_configured'
+          ? '<span class="badge badge-neutral">No Table Yet</span>'
+          : '<span class="badge badge-red">Error</span>');
+      const vtxDetail = vtxStatus === 'ok'
+        ? `<span class="mono">${vtxRows}</span> Direct Vertex PayGo rows.`
+        : (vtxStatus === 'not_configured'
+          ? 'Appears automatically after the first Vertex-logged request.'
+          : esc(vtx.error));
+
+      const monTokens = baicMon.summary?.total_tokens || 0;
+
+      document.getElementById('readiness-grid').innerHTML = `
+        <div class="readiness-card">
+          <div class="readiness-title"><span>GE Metadata Logging</span>${metaBadge}</div>
+          <div class="readiness-detail">${metaDetail}</div>
+        </div>
+        <div class="readiness-card">
+          <div class="readiness-title"><span>BAIC Cloud Monitoring</span><span class="badge ${monTokens > 0 ? 'badge-green' : 'badge-neutral'}">${monTokens > 0 ? 'Active' : 'No Data'}</span></div>
+          <div class="readiness-detail"><span class="mono">${fmtInt(monTokens)}</span> tokens tracked in ${state.days}d window.</div>
+        </div>
+        <div class="readiness-card">
+          <div class="readiness-title"><span>Linked Log Analytics</span>${bqGeBadge}</div>
+          <div class="readiness-detail">${bqGeDetail}</div>
+        </div>
+        <div class="readiness-card">
+          <div class="readiness-title"><span>Vertex Req/Resp BQ</span>${vtxBadge}</div>
+          <div class="readiness-detail">${vtxDetail}</div>
+        </div>
+      `;
+    }
+
+    function renderOverview(d) {
+      const mSum = d.baic_monitoring?.summary || {};
+      const vSum = d.vertex_paygo?.summary || {};
+      const geTotal = Number(mSum.total_tokens || 0);
+      const geRegular = Number(mSum.regular_tokens || 0);
+      const geOverage = Number(mSum.overage_tokens || 0);
+      const vTotal = Number(vSum.total_tokens || 0);
+      const combinedTotal = geTotal + vTotal;
+
+      document.getElementById('overview-kpis').innerHTML = `
+        <div class="card">
+          <div class="kpi-label">Combined Tokens (${state.days}d)</div>
+          <div class="kpi-value">${fmtInt(combinedTotal)}</div>
+          <div class="kpi-sub">GE: ${fmtInt(geTotal)} / Vertex: ${fmtInt(vTotal)}</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">GE Overage / GE PAYG Tokens</div>
+          <div class="kpi-value">${fmtInt(geOverage)}</div>
+          <div class="kpi-sub">Regular pool: ${fmtInt(geRegular)} | WTU: ${fmtInt(mSum.total_wtu || 0)}</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">GE Est. PAYG / Overage USD</div>
+          <div class="kpi-value">${fmtUsd(mSum.actual_overage_usd || 0)}</div>
+          <div class="kpi-sub">Est. PAYG value: ${fmtUsd(mSum.est_payg_usd || 0)}</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Direct-to-Vertex PayGo</div>
+          <div class="kpi-value">${fmtInt(vTotal)}</div>
+          <div class="kpi-sub">${fmtInt(vSum.total_requests || 0)} requests | Thoughts: ${fmtInt(vSum.thoughts_tokens || 0)}</div>
+        </div>
+      `;
+
+      const dayMap = {};
+      for (const r of (d.baic_monitoring?.daily || [])) {
+        dayMap[r.date] = dayMap[r.date] || { regular: 0, overage: 0, vertex: 0 };
+        dayMap[r.date].regular += r.regular_tokens;
+        dayMap[r.date].overage += r.overage_tokens;
+      }
+      for (const r of (d.vertex_paygo?.daily || [])) {
+        dayMap[r.date] = dayMap[r.date] || { regular: 0, overage: 0, vertex: 0 };
+        dayMap[r.date].vertex += r.total_tokens;
+      }
+      const dates = Object.keys(dayMap).sort();
+
+      const wrap = document.getElementById('daily-chart-wrap');
+      if (typeof Chart !== 'undefined' && dates.length > 0) {
+        if (!document.getElementById('dailyChart')) {
+          wrap.innerHTML = '<canvas id="dailyChart"></canvas>';
+        }
+        const ctx = document.getElementById('dailyChart').getContext('2d');
+        if (state.chart) state.chart.destroy();
+        state.chart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: dates,
+            datasets: [
+              { label: 'GE Regular Quota', data: dates.map(x => dayMap[x].regular), backgroundColor: '#346538' },
+              { label: 'GE Overage / PAYG', data: dates.map(x => dayMap[x].overage), backgroundColor: '#956400' },
+              { label: 'Direct Vertex PayGo', data: dates.map(x => dayMap[x].vertex), backgroundColor: '#1F6C9F' },
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { family: 'JetBrains Mono', size: 11 } } } },
+            scales: {
+              x: { stacked: true, grid: { display: false }, ticks: { font: { family: 'JetBrains Mono', size: 10 } } },
+              y: { stacked: true, grid: { color: '#EAEAEA' }, ticks: { font: { family: 'JetBrains Mono', size: 10 } } }
+            }
+          }
+        });
+      } else if (dates.length === 0) {
+        wrap.innerHTML = '<div class="empty-state">No daily token data points recorded in the selected window.</div>';
+      } else {
+        const maxVal = Math.max(...dates.map(x => dayMap[x].regular + dayMap[x].overage + dayMap[x].vertex), 1);
+        wrap.innerHTML = '<div class="fallback-bars">' + dates.map(x => {
+          const tot = dayMap[x].regular + dayMap[x].overage + dayMap[x].vertex;
+          const pct = Math.max(2, Math.round((tot / maxVal) * 100));
+          return `<div class="bar-row"><span>${esc(x)}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div><span style="text-align:right">${fmtInt(tot)}</span></div>`;
+        }).join('') + '</div>';
+      }
+
+      const inp = Number(mSum.input_tokens || 0) + Number(vSum.input_tokens || 0);
+      const cached = Number(mSum.cached_tokens || 0) + Number(vSum.cached_tokens || 0);
+      const out = Number(mSum.output_tokens || 0) + Number(vSum.output_tokens || 0);
+      const thoughts = Number(mSum.thoughts_tokens || 0) + Number(vSum.thoughts_tokens || 0);
+      const maxComp = Math.max(inp, cached, out, thoughts, 1);
+      const items = [
+        { label: 'Input Tokens (incl. cached)', val: inp, color: '#2F3437' },
+        { label: 'Cached Input Tokens', val: cached, color: '#346538' },
+        { label: 'Output Tokens', val: out, color: '#1F6C9F' },
+        { label: 'Thoughts Tokens', val: thoughts, color: '#956400' },
+      ];
+      document.getElementById('composition-bars').innerHTML = items.map(it => {
+        const pct = it.val > 0 ? Math.max(2, Math.round((it.val / maxComp) * 100)) : 0;
+        return `
+          <div>
+            <div class="comp-item-head"><span>${esc(it.label)}</span><span>${fmtInt(it.val)}</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${it.color}"></div></div>
+          </div>
+        `;
+      }).join('') + `<div class="kpi-sub">GE Cache Hit Rate: <span class="mono">${mSum.cache_hit_rate_pct || 0}%</span></div>`;
+
+      const combinedRows = [];
+      for (const m of (d.baic_monitoring?.models || [])) {
+        combinedRows.push({
+          track: 'GE_BAIC',
+          model: m.model,
+          provider: m.model_provider,
+          client: m.client_name,
+          quota: m.quota_type,
+          calls: m.api_calls,
+          tokens: m.tokens,
+          wtu: m.wtu,
+          usd: m.actual_overage_usd || m.est_payg_usd,
+        });
+      }
+      for (const r of (d.vertex_paygo?.rows || [])) {
+        combinedRows.push({
+          track: 'DIRECT_VERTEX_PAYGO',
+          model: r.model,
+          provider: r.model_provider || 'Google',
+          client: r.agy_client,
+          quota: 'DIRECT_PAYGO',
+          calls: r.total_requests,
+          tokens: r.total_tokens,
+          wtu: null,
+          usd: null,
+        });
+      }
+      if (combinedRows.length === 0) {
+        document.getElementById('overview-models-table').innerHTML =
+          '<div class="empty-state">No model usage found in this time range.</div>';
+      } else {
+        document.getElementById('overview-models-table').innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>Track</th><th>Model</th><th>Client</th><th>Quota Type</th>
+                <th class="num">Calls</th><th class="num">Tokens</th><th class="num">WTU</th><th class="num">Est/Act USD</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${combinedRows.map(r => `
+                <tr>
+                  <td>${trackBadge(r.track)}</td>
+                  <td class="mono">${esc(r.model)}</td>
+                  <td class="mono">${esc(r.client)}</td>
+                  <td>${quotaBadge(r.quota)}</td>
+                  <td class="num">${fmtInt(r.calls)}</td>
+                  <td class="num">${fmtInt(r.tokens)}</td>
+                  <td class="num">${r.wtu !== null ? fmtInt(r.wtu) : '-'}</td>
+                  <td class="num">${r.usd !== null ? fmtUsd(r.usd) : '-'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    function renderGE(d) {
+      const models = d.baic_monitoring?.models || [];
+      const baicView = d.config?.bq_baic_view || `${d.project_id}.agy_log_analytics._Default`;
+      document.getElementById('ge-monitoring-table').innerHTML = models.length ? `
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th><th>Provider</th><th>Client</th><th>Quota Type</th>
+              <th class="num">Calls</th><th class="num">Tokens</th><th class="num">WTU</th>
+              <th class="num">Est. PAYG</th><th class="num">Actual Overage</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${models.map(m => `
+              <tr>
+                <td class="mono">${esc(m.model)}</td>
+                <td>${esc(m.model_provider)}</td>
+                <td class="mono">${esc(m.client_name)}</td>
+                <td>${quotaBadge(m.quota_type)}</td>
+                <td class="num">${fmtInt(m.api_calls)}</td>
+                <td class="num">${fmtInt(m.tokens)}</td>
+                <td class="num">${fmtInt(m.wtu)}</td>
+                <td class="num">${fmtUsd(m.est_payg_usd)}</td>
+                <td class="num">${fmtUsd(m.actual_overage_usd)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="empty-state">No BAIC Cloud Monitoring series in the selected timeframe.</div>';
+
+      const rows = d.baic_logs?.rows || [];
+      if (d.baic_logs?.status === 'error') {
+        document.getElementById('ge-user-table').innerHTML = `<div class="empty-state">BigQuery error: ${esc(d.baic_logs.error)}</div>`;
+      } else if (d.baic_logs?.status === 'not_configured') {
+        document.getElementById('ge-user-table').innerHTML = `<div class="empty-state">Linked Log Analytics view <code>${esc(baicView)}</code> is not created yet. Run <code>./deploy.sh analytics</code>.</div>`;
+      } else if (rows.length === 0) {
+        const url = d.readiness?.consoleSettingsUrl || '#';
+        document.getElementById('ge-user-table').innerHTML = `
+          <div class="empty-state">
+            No <code>businessaicode.googleapis.com/inference_response</code> log entries yet in <code>${esc(baicView)}</code>.<br/>
+            Per-user GE attribution (including <code>OVERAGE_QUOTA</code> vs <code>REGULAR_QUOTA</code>) requires enabling <strong>Metadata logging</strong> in
+            <a href="${esc(url)}" target="_blank" rel="noopener">Gemini Enterprise &gt; Settings &gt; AI developer tools &gt; Compliance</a>.
+          </div>
+        `;
+      } else {
+        document.getElementById('ge-user-table').innerHTML = `
+          <div class="table-wrap"><table>
+            <thead>
+              <tr>
+                <th>Date</th><th>User</th><th>Model</th><th>Client</th><th>Quota Type</th>
+                <th class="num">Reqs</th><th class="num">Input</th><th class="num">Cached</th>
+                <th class="num">Output</th><th class="num">Thoughts</th><th class="num">Total</th>
+                <th class="num">Overage</th><th class="num">WTU</th><th class="num">USD</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="mono">${esc(r.log_date)}</td>
+                  <td class="mono">${esc(r.user_email)}</td>
+                  <td class="mono">${esc(r.model)}</td>
+                  <td class="mono">${esc(r.client_name)}</td>
+                  <td>${quotaBadge(r.quota_type)}</td>
+                  <td class="num">${fmtInt(r.total_requests)}</td>
+                  <td class="num">${fmtInt(r.input_tokens)}</td>
+                  <td class="num">${fmtInt(r.cached_tokens)}</td>
+                  <td class="num">${fmtInt(r.output_tokens)}</td>
+                  <td class="num">${fmtInt(r.thoughts_tokens)}</td>
+                  <td class="num">${fmtInt(r.total_tokens)}</td>
+                  <td class="num">${fmtInt(r.overage_tokens)}</td>
+                  <td class="num">${fmtInt(r.total_wtu)}</td>
+                  <td class="num">${fmtUsd(r.actual_overage_usd || r.est_payg_usd)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table></div>
+        `;
+      }
+    }
+
+    function renderVertex(d) {
+      const s = d.vertex_paygo?.summary || {};
+      const rows = d.vertex_paygo?.rows || [];
+      const vtxTable = d.config?.bq_vertex_table || `${d.project_id}.antigravity_logs.gemini_req_resp_logs`;
+      document.getElementById('vertex-table-meta').textContent = vtxTable;
+      document.getElementById('vertex-kpis').innerHTML = `
+        <div class="card"><div class="kpi-label">Requests</div><div class="kpi-value">${fmtInt(s.total_requests)}</div></div>
+        <div class="card"><div class="kpi-label">Input / Cached</div><div class="kpi-value">${fmtInt(s.input_tokens)}</div><div class="kpi-sub">Cached: ${fmtInt(s.cached_tokens)}</div></div>
+        <div class="card"><div class="kpi-label">Output / Thoughts</div><div class="kpi-value">${fmtInt(s.output_tokens)}</div><div class="kpi-sub">Thoughts: ${fmtInt(s.thoughts_tokens)}</div></div>
+        <div class="card"><div class="kpi-label">Total Tokens</div><div class="kpi-value">${fmtInt(s.total_tokens)}</div></div>
+      `;
+      if (d.vertex_paygo?.status === 'error') {
+        document.getElementById('vertex-table').innerHTML = `<div class="empty-state">BigQuery error: ${esc(d.vertex_paygo.error)}</div>`;
+      } else if (d.vertex_paygo?.status === 'not_configured') {
+        document.getElementById('vertex-table').innerHTML = `<div class="empty-state">BigQuery table <code>${esc(vtxTable)}</code> does not exist yet. Enable <code>ENABLE_VERTEX_LOGGING=true</code> and send a Vertex request.</div>`;
+      } else if (rows.length === 0) {
+        document.getElementById('vertex-table').innerHTML = '<div class="empty-state">No Direct-to-Vertex PayGo rows found for current filters.</div>';
+      } else {
+        document.getElementById('vertex-table').innerHTML = `
+          <div class="table-wrap"><table>
+            <thead>
+              <tr>
+                <th>Date</th><th>Principal Email</th><th>Client</th><th>Model</th>
+                <th class="num">Reqs</th><th class="num">Input</th><th class="num">Output</th>
+                <th class="num">Thoughts</th><th class="num">Cached</th><th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="mono">${esc(r.log_date)}</td>
+                  <td class="mono">${esc(r.user_email)}</td>
+                  <td class="mono">${esc(r.agy_client)}</td>
+                  <td class="mono">${esc(r.model)}</td>
+                  <td class="num">${fmtInt(r.total_requests)}</td>
+                  <td class="num">${fmtInt(r.input_tokens)}</td>
+                  <td class="num">${fmtInt(r.output_tokens)}</td>
+                  <td class="num">${fmtInt(r.thoughts_tokens)}</td>
+                  <td class="num">${fmtInt(r.cached_tokens)}</td>
+                  <td class="num">${fmtInt(r.total_tokens)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table></div>
+        `;
+      }
+    }
+
+    function renderUnified(d) {
+      const rows = d.unified?.rows || [];
+      if (d.unified?.status === 'error') {
+        document.getElementById('unified-table').innerHTML = `<div class="empty-state">BigQuery error: ${esc(d.unified.error)}</div>`;
+      } else if (rows.length === 0) {
+        document.getElementById('unified-table').innerHTML = '<div class="empty-state">No rows in unified view for current filters.</div>';
+      } else {
+        document.getElementById('unified-table').innerHTML = `
+          <div class="table-wrap"><table>
+            <thead>
+              <tr>
+                <th>Date</th><th>Track</th><th>Quota Type</th><th>User</th><th>Client</th><th>Model</th>
+                <th class="num">Reqs</th><th class="num">Input</th><th class="num">Output</th><th class="num">Thoughts</th>
+                <th class="num">Total</th><th class="num">Billable PAYG</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="mono">${esc(r.log_date)}</td>
+                  <td>${trackBadge(r.source_track)}</td>
+                  <td>${quotaBadge(r.quota_type)}</td>
+                  <td class="mono">${esc(r.user_email)}</td>
+                  <td class="mono">${esc(r.client_name)}</td>
+                  <td class="mono">${esc(r.model)}</td>
+                  <td class="num">${fmtInt(r.total_requests)}</td>
+                  <td class="num">${fmtInt(r.input_tokens)}</td>
+                  <td class="num">${fmtInt(r.output_tokens)}</td>
+                  <td class="num">${fmtInt(r.thoughts_tokens)}</td>
+                  <td class="num">${fmtInt(r.total_tokens)}</td>
+                  <td class="num">${fmtInt(r.billable_payg_tokens)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table></div>
+        `;
+      }
+
+      const pid = d.project_id || 'PROJECT_ID';
+      const baicView = d.config?.bq_baic_view || `${pid}.agy_log_analytics._Default`;
+      const vtxTable = d.config?.bq_vertex_table || `${pid}.antigravity_logs.gemini_req_resp_logs`;
+      const prefix = d.config?.vertex_client_prefix || 'antigravity';
+
+      document.getElementById('sql-ge').textContent = `SELECT
+  DATE(timestamp) AS log_date,
+  REGEXP_REPLACE(JSON_VALUE(labels.user_id), r'^[a-zA-Z]+:', '') AS user_email,
+  COALESCE(JSON_VALUE(labels.client_name), 'antigravity') AS client_name,
+  JSON_VALUE(labels.model) AS model,
+  COALESCE(JSON_VALUE(labels.model_provider), 'Google') AS model_provider,
+  COALESCE(JSON_VALUE(json_payload.metadata.quotaType), 'UNKNOWN') AS quota_type,
+  COUNT(*) AS total_requests,
+  SUM(SAFE_CAST(JSON_VALUE(json_payload.metadata.promptTokenCount) AS INT64)) AS input_tokens,
+  SUM(SAFE_CAST(JSON_VALUE(json_payload.metadata.candidatesTokenCount) AS INT64)) AS output_tokens,
+  IFNULL(SUM(SAFE_CAST(JSON_VALUE(json_payload.metadata.cachedContentTokenCount) AS INT64)), 0) AS cached_tokens,
+  IFNULL(SUM(SAFE_CAST(JSON_VALUE(json_payload.metadata.thoughtsTokenCount) AS INT64)), 0) AS thoughts_tokens,
+  SUM(SAFE_CAST(JSON_VALUE(json_payload.metadata.totalTokenCount) AS INT64)) AS total_tokens,
+  SUM(IF(JSON_VALUE(json_payload.metadata.quotaType) = 'OVERAGE_QUOTA',
+    SAFE_CAST(JSON_VALUE(json_payload.metadata.totalTokenCount) AS INT64), 0)) AS overage_tokens
+FROM \`${baicView}\`
+WHERE log_id = 'businessaicode.googleapis.com/inference_response'
+  AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL ${state.days} DAY)
+GROUP BY log_date, user_email, client_name, model, model_provider, quota_type
+ORDER BY log_date DESC, total_tokens DESC;`;
+
+      document.getElementById('sql-vertex').textContent = `SELECT
+  DATE(logging_time) AS log_date,
+  JSON_VALUE(metadata, '$.principal_email') AS user_email,
+  COALESCE(JSON_VALUE(full_request, '$.labels.client'), 'vertex-direct') AS agy_client,
+  REGEXP_REPLACE(model, r'^publishers/[^/]+/models/', '') AS model,
+  COUNT(*) AS total_requests,
+  SUM(SAFE_CAST(JSON_VALUE(full_response, '$.usageMetadata.promptTokenCount') AS INT64)) AS input_tokens,
+  SUM(SAFE_CAST(JSON_VALUE(full_response, '$.usageMetadata.candidatesTokenCount') AS INT64)) AS output_tokens,
+  IFNULL(SUM(SAFE_CAST(JSON_VALUE(full_response, '$.usageMetadata.thoughtsTokenCount') AS INT64)), 0) AS thoughts_tokens,
+  IFNULL(SUM(SAFE_CAST(JSON_VALUE(full_response, '$.usageMetadata.cachedContentTokenCount') AS INT64)), 0) AS cached_tokens,
+  SUM(SAFE_CAST(JSON_VALUE(full_response, '$.usageMetadata.totalTokenCount') AS INT64)) AS total_tokens
+FROM \`${vtxTable}\`
+WHERE logging_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL ${state.days} DAY)
+  AND STARTS_WITH(LOWER(COALESCE(JSON_VALUE(full_request, '$.labels.client'), '')), '${prefix}')
+GROUP BY log_date, user_email, agy_client, model
+ORDER BY log_date DESC, total_tokens DESC;`;
+    }
+
+    function renderAll() {
+      const d = state.data;
+      if (!d) return;
+      document.getElementById('project-eyebrow').textContent = `GCP Project: ${d.project_id}`;
+      document.getElementById('footer-timestamp').textContent = `Updated: ${new Date(d.generated_at).toLocaleString()}`;
+      renderReadiness(d);
+      renderOverview(d);
+      renderGE(d);
+      renderVertex(d);
+      renderUnified(d);
+    }
+
+    function copySql(id, btn) {
+      navigator.clipboard.writeText(document.getElementById(id).textContent);
+      if (btn) {
+        const orig = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+      }
+    }
+
+    document.getElementById('days-selector').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-days]');
+      if (!btn) return;
+      document.querySelectorAll('#days-selector .seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.days = Number(btn.dataset.days);
+      loadData();
+    });
+
+    document.getElementById('agy-only-toggle').addEventListener('change', (e) => {
+      state.agyOnly = e.target.checked;
+      loadData();
+    });
+
+    document.getElementById('nav-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tab]');
+      if (!btn) return;
+      document.querySelectorAll('#nav-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    });
+
+    document.getElementById('refresh-btn').addEventListener('click', loadData);
+
+    document.getElementById('export-csv-btn').addEventListener('click', (e) => {
+      const d = state.data;
+      let rows = d?.unified?.rows || [];
+      if (!rows.length) rows = d?.baic_logs?.rows || [];
+      if (!rows.length) rows = d?.vertex_paygo?.rows || [];
+      if (!rows.length) rows = d?.baic_monitoring?.models || [];
+      if (!rows.length) {
+        const btn = e.currentTarget;
+        const orig = btn.textContent;
+        btn.textContent = 'No rows';
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+        return;
+      }
+      const cols = Object.keys(rows[0]);
+      const csv = [cols.join(','), ...rows.map(r => cols.map(c => JSON.stringify(r[c] ?? '')).join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `agy-token-usage-${d.project_id}-${state.days}d.csv`;
+      a.click();
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
