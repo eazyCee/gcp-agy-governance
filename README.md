@@ -5,7 +5,42 @@ Fork of [adithaha/gcp-agy-governance](https://github.com/adithaha/gcp-agy-govern
 1. **Gemini Enterprise (`businessaicode.googleapis.com` / BAIC)** — Seat-included usage (`REGULAR_QUOTA`), seat overages (`OVERAGE_QUOTA`), and non-seat GE Pay-As-You-Go (`OVERAGE_QUOTA`).
 2. **Direct-to-Vertex PayGo (`aiplatform.googleapis.com`)** — Direct Vertex AI Publisher Model usage via BigQuery Request-Response logging (`antigravity_logs.gemini_req_resp_logs`).
 
-It includes a modular deployment script (`deploy.sh`), a minimalist Cloud Run web UI protected by Identity-Aware Proxy (IAP) or Cloud Run IAM, a native 6-panel Cloud Monitoring dashboard (`monitoring/dashboard.json`), and unified BigQuery SQL views/queries (`sql/`).
+It ships with a single-command deployment CLI (`deploy.sh`), a minimalist Cloud Run web UI protected by Identity-Aware Proxy (IAP) or Cloud Run IAM, a native 6-panel Cloud Monitoring dashboard (`monitoring/dashboard.json`), and unified BigQuery SQL views/queries (`sql/`).
+
+---
+
+## 1-Command Deploy
+
+[![Open in Cloud Shell](https://gstatic.com/cloudssh/images/open-btn.svg)](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/eazyCee/gcp-agy-governance)
+
+```bash
+git clone https://github.com/eazyCee/gcp-agy-governance.git && cd gcp-agy-governance && ./deploy.sh --project YOUR_PROJECT_ID
+```
+
+If you already set your active project in Cloud Shell (`gcloud config set project YOUR_PROJECT_ID`), run `./deploy.sh` with no arguments:
+
+```bash
+git clone https://github.com/eazyCee/gcp-agy-governance.git && cd gcp-agy-governance && ./deploy.sh
+```
+
+By default, `./deploy.sh`:
+* Upgrades `_Default` log bucket to Log Analytics and links `agy_log_analytics._Default`
+* Creates the unified BigQuery view `antigravity_logs.v_unified_token_usage`
+* Creates or updates the 6-chart native Cloud Monitoring dashboard
+* Builds the web UI via a dedicated least-privilege Cloud Build service account (compatible with enterprise org policies that restrict default service account grants) and deploys it to Cloud Run behind IAP, automatically granting IAP access to your active `gcloud` user account
+* Leaves existing Org Policies and Vertex publisher model configs untouched unless you pass `--with-governance` or `--with-vertex-logging`
+
+### Common CLI Options
+
+```bash
+./deploy.sh --project YOUR_PROJECT_ID --auth iam                      # IAM-only Cloud Run (no GCP Org / IAP required)
+./deploy.sh --project YOUR_PROJECT_ID --iap-accessors "domain:example.com,user:alice@example.com"
+./deploy.sh --project YOUR_PROJECT_ID --with-governance               # Also apply Vertex allowedModels Org Policy + BQ req/resp logging
+./deploy.sh --project YOUR_PROJECT_ID --with-vertex-logging           # Enable Vertex req/resp logging without Org Policy
+./deploy.sh --project YOUR_PROJECT_ID --region europe-west1           # Deploy Cloud Run & Artifact Registry in another region
+```
+
+You can also copy `config.env.example` to `config.env` (git-ignored) if you want persistent settings across runs.
 
 ---
 
@@ -24,8 +59,8 @@ Because Gemini Enterprise routes traffic through `businessaicode.googleapis.com`
 
 ```text
 .
-├── config.env.example              # Copy to config.env (git-ignored) and set PROJECT_ID
-├── deploy.sh                       # Idempotent deployment & teardown CLI
+├── config.env.example              # Optional persistent config template (copy to config.env)
+├── deploy.sh                       # 1-command idempotent deployment & teardown CLI
 ├── setup_logging_allowed_model.sh  # Original standalone Vertex allowlist + logging script
 ├── monitoring/
 │   └── dashboard.json              # Native Cloud Monitoring dashboard (6 charts)
@@ -51,39 +86,27 @@ Because Gemini Enterprise routes traffic through `businessaicode.googleapis.com`
   * `roles/logging.admin` (enable Log Analytics on `_Default` bucket & create linked BQ dataset)
   * `roles/bigquery.admin` (create datasets and `v_unified_token_usage` view)
   * `roles/monitoring.editor` (create/update Cloud Monitoring dashboard)
-  * `roles/run.admin`, `roles/cloudbuild.builds.editor`, `roles/artifactregistry.admin`, `roles/iam.serviceAccountAdmin`, `roles/resourcemanager.projectIamAdmin` (deploy the Cloud Run UI & bind read-only SA roles)
-  * Optional (only if `APPLY_ORG_POLICY=true`): `roles/orgpolicy.policyAdmin`
-  * Optional (only if `ENABLE_VERTEX_LOGGING=true`): `roles/aiplatform.admin`
-* **Runtime Service Account Permissions (created automatically by `deploy.sh`):**
-  `agy-governance-ui@<PROJECT_ID>.iam.gserviceaccount.com` receives read-only roles only (`bigquery.jobUser`, `bigquery.dataViewer`, `monitoring.viewer`, `logging.viewer`, `discoveryengine.viewer`, `serviceusage.serviceUsageConsumer`).
+  * `roles/run.admin`, `roles/cloudbuild.builds.editor`, `roles/artifactregistry.admin`, `roles/storage.admin`, `roles/iam.serviceAccountAdmin`, `roles/resourcemanager.projectIamAdmin` (provision UI + builder SAs, build image, and deploy Cloud Run)
+  * Optional (only if `--with-governance`): `roles/orgpolicy.policyAdmin`
+  * Optional (only if `--with-governance` or `--with-vertex-logging`): `roles/aiplatform.admin`
+  * **For enabling GE Metadata logging in Console:** `roles/discoveryengine.agentspaceAdmin`
+* **Runtime Service Accounts Created Automatically by `deploy.sh`:**
+  * `agy-governance-ui@<PROJECT_ID>.iam.gserviceaccount.com` — read-only runtime roles only (`bigquery.jobUser`, `bigquery.dataViewer`, `monitoring.viewer`, `logging.viewer`, `discoveryengine.viewer`, `serviceusage.serviceUsageConsumer`).
+  * `agy-governance-ui-builder@<PROJECT_ID>.iam.gserviceaccount.com` — scoped build roles only (`logging.logWriter`, `artifactregistry.writer`, `storage.admin`).
 
 ---
 
-## 2. Quickstart
+## 2. Subcommands
+
+Run individual stages at any time:
 
 ```bash
-cp config.env.example config.env
-# Edit config.env and set PROJECT_ID (plus IAP_ACCESSORS or AUTH_MODE=iam if needed)
-
-chmod +x deploy.sh
-./deploy.sh
-```
-
-By default, `./deploy.sh` runs safely without modifying Organization Policies (`APPLY_ORG_POLICY=false`) or existing Vertex publisher model configs (`ENABLE_VERTEX_LOGGING=false`). To enable strict Vertex allowlisting and request-response BigQuery logging as well, set both flags to `true` in `config.env` or pass them inline:
-
-```bash
-APPLY_ORG_POLICY=true ENABLE_VERTEX_LOGGING=true ./deploy.sh
-```
-
-### Individual Subcommands
-
-```bash
-./deploy.sh governance   # Optional Org Policy + Vertex setPublisherModelConfig
-./deploy.sh analytics    # Enable _Default Log Analytics, link agy_log_analytics, create SQL view
-./deploy.sh monitoring   # Create/update native Cloud Monitoring dashboard
-./deploy.sh dashboard    # Build via Cloud Build & deploy Cloud Run UI (IAP or IAM)
-./deploy.sh verify       # Check BigQuery links, GE Metadata logging state, and dashboard URLs
-./deploy.sh teardown     # Remove Cloud Run service, Monitoring dashboard, and UI SA (keeps BQ logs)
+./deploy.sh governance --project YOUR_PROJECT_ID --with-governance   # Org Policy + Vertex req/resp logging
+./deploy.sh analytics  --project YOUR_PROJECT_ID                     # Log Analytics bucket + linked BQ + unified view
+./deploy.sh monitoring --project YOUR_PROJECT_ID                     # Create/update native Cloud Monitoring dashboard
+./deploy.sh dashboard  --project YOUR_PROJECT_ID                     # Cloud Build + Cloud Run UI (IAP or IAM)
+./deploy.sh verify     --project YOUR_PROJECT_ID                     # Check BigQuery links, GE Metadata logging, & URLs
+./deploy.sh teardown   --project YOUR_PROJECT_ID --yes               # Remove Cloud Run, dashboard, and SAs (keeps BQ logs)
 ```
 
 ---
@@ -94,22 +117,22 @@ Cloud Monitoring BAIC metrics (`used_tokens_count`, `actual_overage_charge_usd`,
 
 To also populate per-user `businessaicode.googleapis.com/inference_response` logs in BigQuery (`agy_log_analytics._Default`):
 
-1. Open **Google Cloud Console -> Gemini Enterprise -> Settings -> AI developer tools -> Compliance**:
-   `https://console.cloud.google.com/gemini-enterprise/settings?project=YOUR_PROJECT_ID`
-2. Enable **Metadata logging**.
+1. Open **Google Cloud Console -> Gemini Enterprise -> Settings -> AI developer tools**:
+   `https://console.cloud.google.com/gemini-enterprise/settings/ai-developer-tools?project=YOUR_PROJECT_ID`
+2. Under **Compliance**, click **Edit** and turn on **Metadata logging** (requires `roles/discoveryengine.agentspaceAdmin`).
 
 *(Keep prompt/response body logging disabled unless your compliance team explicitly requires it.)*
 
-The web dashboard includes a live readiness card showing whether Metadata logging is enabled and links directly to that settings page if it is still off.
+The web dashboard includes a live readiness card showing whether Metadata logging is enabled and links directly to that **AI developer tools** tab.
 
 ---
 
 ## 4. Authentication Modes & Local Development
 
-### Cloud Run Authentication (`AUTH_MODE`)
+### Cloud Run Authentication (`AUTH_MODE` / `--auth`)
 
-* **`AUTH_MODE="iap"` (default):** Deploys Cloud Run with `--no-allow-unauthenticated --iap` and grants `roles/run.invoker` to the IAP service agent. Set `IAP_ACCESSORS` in `config.env` (comma-separated, e.g. `user:alice@example.com,domain:example.com`) to grant browser access, or manage IAP principals in Cloud Console.
-* **`AUTH_MODE="iam"`:** Uses plain Cloud Run IAM (useful for projects without a GCP Organization). Open the dashboard locally over an authenticated tunnel:
+* **`iap` (default):** Deploys Cloud Run with `--no-allow-unauthenticated --iap`, grants `roles/run.invoker` to the IAP service agent, and grants `roles/iap.httpsResourceAccessor` to `IAP_ACCESSORS` (or automatically to your active `gcloud` user account when omitted; pass `--iap-accessors none` to skip).
+* **`iam`:** Uses Cloud Run IAM-only (useful for projects without a GCP Organization). Open the dashboard locally over an authenticated tunnel:
   ```bash
   gcloud run services proxy agy-governance-dashboard \
     --region=us-central1 \
@@ -128,22 +151,6 @@ uvicorn main:app --reload --port 8080
 
 ---
 
-## 5. Verification & Teardown
-
-Check deployed resource status and URLs:
-
-```bash
-./deploy.sh verify
-```
-
-Remove the Cloud Run UI, Monitoring dashboard, and service account (BigQuery datasets and Org Policies are preserved):
-
-```bash
-./deploy.sh teardown
-```
-
----
-
-## Attribution
+## 5. Attribution
 
 Forked from [adithaha/gcp-agy-governance](https://github.com/adithaha/gcp-agy-governance). The original Vertex AI model allowlist + request-response logging script remains available in [`setup_logging_allowed_model.sh`](./setup_logging_allowed_model.sh).

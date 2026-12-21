@@ -83,7 +83,7 @@ def _extract_point_value(point: Any) -> float:
 def _fetch_ge_readiness() -> dict[str, Any]:
   """Checks DevToolsConfig on global location for Metadata logging status."""
   console_url = (
-      f"https://console.cloud.google.com/gemini-enterprise/settings?project={PROJECT_ID}"
+      f"https://console.cloud.google.com/gemini-enterprise/settings/ai-developer-tools?project={PROJECT_ID}"
   )
   result: dict[str, Any] = {
       "projectId": PROJECT_ID,

@@ -3,6 +3,128 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+DASHBOARD_DISPLAY_NAME="Antigravity & GE Token Governance (BAIC + Direct Vertex)"
+ALLOWED_MODELS=(
+  "gemini-4-hydrogen"
+  "gemini-3.8-flash"
+  "gemini-3.7-flash"
+  "gemini-3.5-flash"
+  "gemini-3.5-flash-lite"
+  "gemini-3.1-flash-lite"
+  "gemini-3.1-pro-preview"
+  "gemini-2.5-pro"
+  "gemini-2.5-flash"
+  "gemini-2.5-flash-lite"
+)
+
+usage() {
+  cat <<EOF
+Usage: ./deploy.sh [command] [options]
+
+Commands:
+  all          Run governance (if enabled), analytics, monitoring, dashboard, and verify (default)
+  governance   Apply Vertex AI allowedModels Org Policy and/or request-response logging
+  analytics    Upgrade _Default log bucket to Log Analytics, link BQ dataset, and create unified view
+  monitoring   Create or update the native Cloud Monitoring dashboard
+  dashboard    Build and deploy the Cloud Run web UI (AUTH_MODE=iap|iam)
+  verify       Check readiness of BigQuery datasets, GE Metadata logging, Monitoring, and Cloud Run
+  teardown     Delete Cloud Run service, Monitoring dashboard, and UI/build service accounts (keeps BQ logs)
+  help         Show this help text
+
+Options:
+  -p, --project <id>         GCP project ID (defaults to config.env, PROJECT_ID env, or active gcloud project)
+  -r, --region <region>      Cloud Run / Cloud Build / Artifact Registry region (default: us-central1)
+      --auth <iap|iam>       Dashboard auth mode (default: iap)
+      --iap-accessors <csv>  Comma-separated IAP principals, or "none" to skip (defaults to active gcloud user)
+      --with-governance      Enable BOTH Org Policy allowlist and Vertex Request-Response BQ logging
+      --with-vertex-logging  Enable Vertex Request-Response BQ logging (without Org Policy)
+  -y, --yes                  Skip confirmation prompt during teardown
+  -h, --help                 Show this help text
+
+Examples:
+  ./deploy.sh --project my-gcp-project
+  ./deploy.sh --project my-gcp-project --auth iam
+  ./deploy.sh --project my-gcp-project --with-governance --iap-accessors "domain:example.com"
+  ./deploy.sh teardown --project my-gcp-project --yes
+EOF
+}
+
+COMMAND="all"
+AUTO_YES="false"
+_CLI_PROJECT_ID=""
+_CLI_REGION=""
+_CLI_AUTH_MODE=""
+_CLI_IAP_ACCESSORS=""
+_CLI_APPLY_ORG_POLICY=""
+_CLI_ENABLE_VERTEX_LOGGING=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    all|governance|analytics|monitoring|dashboard|verify|teardown)
+      COMMAND="$1"
+      shift
+      ;;
+    -p|--project)
+      [ $# -lt 2 ] && { echo "Error: $1 requires a value." >&2; exit 1; }
+      _CLI_PROJECT_ID="$2"
+      shift 2
+      ;;
+    --project=*)
+      _CLI_PROJECT_ID="${1#*=}"
+      shift
+      ;;
+    -r|--region)
+      [ $# -lt 2 ] && { echo "Error: $1 requires a value." >&2; exit 1; }
+      _CLI_REGION="$2"
+      shift 2
+      ;;
+    --region=*)
+      _CLI_REGION="${1#*=}"
+      shift
+      ;;
+    --auth)
+      [ $# -lt 2 ] && { echo "Error: $1 requires a value." >&2; exit 1; }
+      _CLI_AUTH_MODE="$2"
+      shift 2
+      ;;
+    --auth=*)
+      _CLI_AUTH_MODE="${1#*=}"
+      shift
+      ;;
+    --iap-accessors)
+      [ $# -lt 2 ] && { echo "Error: $1 requires a value." >&2; exit 1; }
+      _CLI_IAP_ACCESSORS="$2"
+      shift 2
+      ;;
+    --iap-accessors=*)
+      _CLI_IAP_ACCESSORS="${1#*=}"
+      shift
+      ;;
+    --with-governance)
+      _CLI_APPLY_ORG_POLICY="true"
+      _CLI_ENABLE_VERTEX_LOGGING="true"
+      shift
+      ;;
+    --with-vertex-logging)
+      _CLI_ENABLE_VERTEX_LOGGING="true"
+      shift
+      ;;
+    -y|--yes)
+      AUTO_YES="true"
+      shift
+      ;;
+    -h|--help|help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Error: Unknown argument '$1'" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
 CONFIG_KEYS=(
   PROJECT_ID REGION BQ_LOCATION VERTEX_LOCATION
   BQ_DATASET BQ_TABLE LINKED_DATASET
@@ -35,6 +157,14 @@ for _k in "${CONFIG_KEYS[@]}"; do
   fi
 done
 
+# CLI flags take highest precedence.
+[ -n "${_CLI_PROJECT_ID}" ] && PROJECT_ID="${_CLI_PROJECT_ID}"
+[ -n "${_CLI_REGION}" ] && REGION="${_CLI_REGION}"
+[ -n "${_CLI_AUTH_MODE}" ] && AUTH_MODE="${_CLI_AUTH_MODE}"
+[ -n "${_CLI_IAP_ACCESSORS}" ] && IAP_ACCESSORS="${_CLI_IAP_ACCESSORS}"
+[ -n "${_CLI_APPLY_ORG_POLICY}" ] && APPLY_ORG_POLICY="${_CLI_APPLY_ORG_POLICY}"
+[ -n "${_CLI_ENABLE_VERTEX_LOGGING}" ] && ENABLE_VERTEX_LOGGING="${_CLI_ENABLE_VERTEX_LOGGING}"
+
 PROJECT_ID="${PROJECT_ID:-YOUR_PROJECT_ID}"
 REGION="${REGION:-us-central1}"
 BQ_LOCATION="${BQ_LOCATION:-US}"
@@ -55,61 +185,6 @@ AUTH_MODE="${AUTH_MODE:-iap}"
 IAP_ACCESSORS="${IAP_ACCESSORS:-}"
 VERTEX_CLIENT_PREFIX="${VERTEX_CLIENT_PREFIX:-antigravity}"
 
-DASHBOARD_DISPLAY_NAME="Antigravity & GE Token Governance (BAIC + Direct Vertex)"
-ALLOWED_MODELS=(
-  "gemini-4-hydrogen"
-  "gemini-3.8-flash"
-  "gemini-3.7-flash"
-  "gemini-3.5-flash"
-  "gemini-3.5-flash-lite"
-  "gemini-3.1-flash-lite"
-  "gemini-3.1-pro-preview"
-  "gemini-2.5-pro"
-  "gemini-2.5-flash"
-  "gemini-2.5-flash-lite"
-)
-
-usage() {
-  cat <<EOF
-Usage: ./deploy.sh [command] [--yes]
-
-Commands:
-  all          Run governance (if enabled), analytics, monitoring, dashboard, and verify (default)
-  governance   Apply Vertex AI allowedModels Org Policy and/or request-response logging
-  analytics    Upgrade _Default log bucket to Log Analytics, link BQ dataset, and create unified view
-  monitoring   Create or update the native Cloud Monitoring dashboard
-  dashboard    Build and deploy the Cloud Run web UI (AUTH_MODE=iap|iam)
-  verify       Check readiness of BigQuery datasets, GE Metadata logging, Monitoring, and Cloud Run
-  teardown     Delete Cloud Run service, Monitoring dashboard, and UI service account (keeps BQ logs)
-  help         Show this help text
-
-Flags:
-  --yes, -y    Skip confirmation prompt during teardown
-EOF
-}
-
-COMMAND="all"
-AUTO_YES="false"
-for arg in "$@"; do
-  case "${arg}" in
-    all|governance|analytics|monitoring|dashboard|verify|teardown)
-      COMMAND="${arg}"
-      ;;
-    --yes|-y)
-      AUTO_YES="true"
-      ;;
-    -h|--help|help)
-      usage
-      exit 0
-      ;;
-    *)
-      echo "Error: Unknown argument '${arg}'" >&2
-      usage >&2
-      exit 1
-      ;;
-  esac
-done
-
 require_tools() {
   for tool in gcloud bq curl python3; do
     if ! command -v "${tool}" >/dev/null 2>&1; then
@@ -119,20 +194,63 @@ require_tools() {
   done
 }
 
+retry_cmd() {
+  local attempts="$1"
+  local sleep_secs="$2"
+  shift 2
+  local i=1
+  while true; do
+    if "$@"; then
+      return 0
+    fi
+    if [ "${i}" -ge "${attempts}" ]; then
+      return 1
+    fi
+    echo "   -> Retrying in ${sleep_secs}s (attempt ${i}/${attempts})..." >&2
+    sleep "${sleep_secs}"
+    i=$((i + 1))
+  done
+}
+
 check_project() {
   if [ -z "${PROJECT_ID}" ] || [ "${PROJECT_ID}" = "YOUR_PROJECT_ID" ]; then
-    echo "Error: Set PROJECT_ID in config.env or via PROJECT_ID=<id> ./deploy.sh" >&2
-    exit 1
+    local detected
+    detected="$(gcloud config get-value project 2>/dev/null || true)"
+    if [ -n "${detected}" ] && [ "${detected}" != "(unset)" ]; then
+      PROJECT_ID="${detected}"
+      echo "==> Auto-detected active gcloud project: ${PROJECT_ID}"
+    else
+      echo "Error: No GCP project specified. Run './deploy.sh --project YOUR_PROJECT_ID' or set PROJECT_ID." >&2
+      exit 1
+    fi
   fi
   PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)')"
   SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+  BUILD_SA_NAME="${SA_NAME}-builder"
+  BUILD_SA_EMAIL="${BUILD_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 }
 
 ensure_bq_dataset() {
   if ! bq --project_id="${PROJECT_ID}" show "${BQ_DATASET}" >/dev/null 2>&1; then
     echo "   -> Creating BigQuery dataset ${PROJECT_ID}:${BQ_DATASET} (${BQ_LOCATION})..."
-    bq --project_id="${PROJECT_ID}" mk --dataset --location="${BQ_LOCATION}" "${PROJECT_ID}:${BQ_DATASET}"
+    retry_cmd 4 5 bq --project_id="${PROJECT_ID}" mk --dataset --location="${BQ_LOCATION}" "${PROJECT_ID}:${BQ_DATASET}" >/dev/null
   fi
+}
+
+find_dashboard_info() {
+  local raw
+  raw="$(gcloud monitoring dashboards list --project="${PROJECT_ID}" --format=json 2>/dev/null || true)"
+  printf '%s' "${raw}" | python3 -c '
+import json, sys
+target = sys.argv[1]
+body = sys.stdin.read().strip()
+items = json.loads(body) if body else []
+for d in items:
+    if d.get("displayName") == target:
+        print(d.get("name", ""))
+        print(d.get("etag", ""))
+        break
+' "${DASHBOARD_DISPLAY_NAME}"
 }
 
 stage_governance() {
@@ -157,7 +275,7 @@ stage_governance() {
         echo "          - is:publishers/google/models/${model}:predict"
       done
     } > "${policy_file}"
-    gcloud org-policies set-policy "${policy_file}" --project="${PROJECT_ID}"
+    retry_cmd 4 5 gcloud org-policies set-policy "${policy_file}" --project="${PROJECT_ID}"
     rm -f "${policy_file}"
   else
     echo "   -> Skipping Org Policy (APPLY_ORG_POLICY=false)."
@@ -210,6 +328,16 @@ stage_analytics() {
     else
       echo "   -> Linked BigQuery dataset ${LINKED_DATASET} already exists."
     fi
+
+    echo "   -> Waiting for linked view ${LINKED_DATASET}._Default in BigQuery..."
+    local attempt=1
+    while [ "${attempt}" -le 12 ]; do
+      if bq --project_id="${PROJECT_ID}" show "${PROJECT_ID}:${LINKED_DATASET}._Default" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 5
+      attempt=$((attempt + 1))
+    done
   fi
 
   local has_vertex="false"
@@ -219,7 +347,8 @@ stage_analytics() {
 
   if [ "${has_vertex}" = "true" ] && [ "${has_baic}" = "true" ]; then
     echo "   -> Creating/updating unified view ${BQ_DATASET}.v_unified_token_usage (GE BAIC + Direct Vertex)..."
-    python3 - "${SCRIPT_DIR}/sql/v_unified_token_usage.sql" "${PROJECT_ID}" "${BQ_DATASET}" "${BQ_TABLE}" "${LINKED_DATASET}" "${VERTEX_CLIENT_PREFIX}" <<'PY' | bq query --project_id="${PROJECT_ID}" --use_legacy_sql=false
+    local unified_sql
+    unified_sql="$(python3 - "${SCRIPT_DIR}/sql/v_unified_token_usage.sql" "${PROJECT_ID}" "${BQ_DATASET}" "${BQ_TABLE}" "${LINKED_DATASET}" "${VERTEX_CLIENT_PREFIX}" <<'PY'
 import sys
 path, pid, ds, tbl, linked, prefix = sys.argv[1:7]
 with open(path, "r", encoding="utf-8") as fh:
@@ -233,11 +362,13 @@ sql = (
 )
 print(sql)
 PY
+)"
+    retry_cmd 4 5 bash -c 'printf "%s" "$1" | bq query --project_id="$2" --use_legacy_sql=false' _ "${unified_sql}" "${PROJECT_ID}"
   elif [ "${has_baic}" = "true" ]; then
     echo "   -> Direct Vertex table ${BQ_DATASET}.${BQ_TABLE} not created yet (appears after first Vertex logged call)."
     echo "   -> Creating GE-only ${BQ_DATASET}.v_unified_token_usage so BigQuery queries work immediately..."
-    bq query --project_id="${PROJECT_ID}" --use_legacy_sql=false <<SQL
-CREATE OR REPLACE VIEW \`${PROJECT_ID}.${BQ_DATASET}.v_unified_token_usage\` AS
+    local ge_only_sql
+    ge_only_sql="CREATE OR REPLACE VIEW \`${PROJECT_ID}.${BQ_DATASET}.v_unified_token_usage\` AS
 SELECT
   timestamp AS log_time,
   DATE(timestamp) AS log_date,
@@ -259,8 +390,8 @@ SELECT
   SAFE_CAST(JSON_VALUE(json_payload.metadata.estimatedPaygCostUsd) AS FLOAT64) AS est_payg_usd,
   SAFE_CAST(JSON_VALUE(json_payload.metadata.actualOverageChargeUsd) AS FLOAT64) AS actual_overage_usd
 FROM \`${PROJECT_ID}.${LINKED_DATASET}._Default\`
-WHERE log_id = 'businessaicode.googleapis.com/inference_response';
-SQL
+WHERE log_id = 'businessaicode.googleapis.com/inference_response';"
+    retry_cmd 4 5 bash -c 'printf "%s" "$1" | bq query --project_id="$2" --use_legacy_sql=false' _ "${ge_only_sql}" "${PROJECT_ID}"
   else
     echo "   -> Warning: Neither ${LINKED_DATASET}._Default nor ${BQ_DATASET}.${BQ_TABLE} is present yet; skipping v_unified_token_usage."
   fi
@@ -270,17 +401,8 @@ stage_monitoring() {
   echo "==> [monitoring] Deploying native Cloud Monitoring dashboard..."
   gcloud services enable monitoring.googleapis.com --project="${PROJECT_ID}"
 
-  local dashboards_json match_info existing_name existing_etag tmp_json dash_id
-  dashboards_json="$(gcloud monitoring dashboards list --project="${PROJECT_ID}" --format=json)"
-  match_info="$(printf '%s' "${dashboards_json}" | python3 -c '
-import json, sys
-target = sys.argv[1]
-for d in json.load(sys.stdin):
-    if d.get("displayName") == target:
-        print(d.get("name", ""))
-        print(d.get("etag", ""))
-        break
-' "${DASHBOARD_DISPLAY_NAME}")"
+  local match_info existing_name existing_etag tmp_json dash_id
+  match_info="$(find_dashboard_info)"
   existing_name="$(echo "${match_info}" | sed -n '1p')"
   existing_etag="$(echo "${match_info}" | sed -n '2p')"
 
@@ -323,24 +445,25 @@ stage_dashboard() {
     run.googleapis.com
     cloudbuild.googleapis.com
     artifactregistry.googleapis.com
+    storage.googleapis.com
     monitoring.googleapis.com
     bigquery.googleapis.com
     logging.googleapis.com
     serviceusage.googleapis.com
   )
   if [ "${AUTH_MODE}" = "iap" ]; then
-    apis+=(iap.googleapis.com)
+    apis+=(iap.googleapis.com cloudresourcemanager.googleapis.com)
   fi
   gcloud services enable "${apis[@]}" --project="${PROJECT_ID}"
 
   if ! gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-    echo "   -> Creating read-only service account ${SA_EMAIL}..."
+    echo "   -> Creating read-only UI service account ${SA_EMAIL}..."
     gcloud iam service-accounts create "${SA_NAME}" \
       --project="${PROJECT_ID}" \
       --display-name="Antigravity & GE Governance Dashboard UI"
   fi
 
-  echo "   -> Ensuring least-privilege read-only IAM bindings..."
+  echo "   -> Ensuring least-privilege read-only IAM bindings for ${SA_EMAIL}..."
   for role in \
     roles/bigquery.jobUser \
     roles/bigquery.dataViewer \
@@ -348,12 +471,37 @@ stage_dashboard() {
     roles/logging.viewer \
     roles/discoveryengine.viewer \
     roles/serviceusage.serviceUsageConsumer; do
-    gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+    retry_cmd 5 5 gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
       --member="serviceAccount:${SA_EMAIL}" \
       --role="${role}" \
       --condition=None \
       --quiet >/dev/null
   done
+
+  local build_sa_created="false"
+  if ! gcloud iam service-accounts describe "${BUILD_SA_EMAIL}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    echo "   -> Creating dedicated Cloud Build service account ${BUILD_SA_EMAIL}..."
+    gcloud iam service-accounts create "${BUILD_SA_NAME}" \
+      --project="${PROJECT_ID}" \
+      --display-name="Antigravity & GE Governance Builder"
+    build_sa_created="true"
+  fi
+
+  echo "   -> Ensuring minimal build IAM bindings for ${BUILD_SA_EMAIL}..."
+  for role in \
+    roles/logging.logWriter \
+    roles/artifactregistry.writer \
+    roles/storage.admin; do
+    retry_cmd 5 5 gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+      --member="serviceAccount:${BUILD_SA_EMAIL}" \
+      --role="${role}" \
+      --condition=None \
+      --quiet >/dev/null
+  done
+  if [ "${build_sa_created}" = "true" ]; then
+    echo "   -> Waiting 15s for Cloud Build service account IAM propagation..."
+    sleep 15
+  fi
 
   if ! gcloud artifacts repositories describe "${AR_REPO}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
     echo "   -> Creating Artifact Registry repo ${AR_REPO} in ${REGION}..."
@@ -366,9 +514,11 @@ stage_dashboard() {
 
   local image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/${SERVICE_NAME}:latest"
   echo "   -> Building container image via Cloud Build: ${image}"
-  gcloud builds submit "${SCRIPT_DIR}/dashboard" \
+  retry_cmd 2 20 gcloud builds submit "${SCRIPT_DIR}/dashboard" \
     --project="${PROJECT_ID}" \
     --region="${REGION}" \
+    --service-account="projects/${PROJECT_ID}/serviceAccounts/${BUILD_SA_EMAIL}" \
+    --default-buckets-behavior=regional-user-owned-bucket \
     --tag="${image}" \
     --quiet
 
@@ -376,7 +526,7 @@ stage_dashboard() {
 
   if [ "${AUTH_MODE}" = "iap" ]; then
     echo "   -> Deploying Cloud Run service ${SERVICE_NAME} behind IAP..."
-    gcloud beta run deploy "${SERVICE_NAME}" \
+    retry_cmd 3 10 gcloud beta run deploy "${SERVICE_NAME}" \
       --project="${PROJECT_ID}" \
       --region="${REGION}" \
       --image="${image}" \
@@ -388,20 +538,29 @@ stage_dashboard() {
       --quiet
 
     gcloud beta services identity create --service=iap.googleapis.com --project="${PROJECT_ID}" >/dev/null 2>&1 || true
-    gcloud run services add-iam-policy-binding "${SERVICE_NAME}" \
+    retry_cmd 6 5 gcloud run services add-iam-policy-binding "${SERVICE_NAME}" \
       --project="${PROJECT_ID}" \
       --region="${REGION}" \
       --member="serviceAccount:service-${PROJECT_NUMBER}@gcp-sa-iap.iam.gserviceaccount.com" \
       --role="roles/run.invoker" \
       --quiet >/dev/null
 
-    if [ -n "${IAP_ACCESSORS}" ]; then
-      IFS=',' read -ra members <<< "${IAP_ACCESSORS}"
+    local accessors="${IAP_ACCESSORS}"
+    if [ -z "${accessors}" ]; then
+      local active_account
+      active_account="$(gcloud config get-value account 2>/dev/null || true)"
+      if [[ "${active_account}" == *"@"* ]] && [[ "${active_account}" != *".gserviceaccount.com" ]]; then
+        accessors="user:${active_account}"
+      fi
+    fi
+
+    if [ -n "${accessors}" ] && [ "${accessors}" != "none" ]; then
+      IFS=',' read -ra members <<< "${accessors}"
       for member in "${members[@]}"; do
         member="$(echo "${member}" | xargs)"
         [ -z "${member}" ] && continue
         echo "   -> Granting IAP access to ${member}..."
-        gcloud beta iap web add-iam-policy-binding \
+        retry_cmd 4 5 gcloud beta iap web add-iam-policy-binding \
           --resource-type=cloud-run \
           --service="${SERVICE_NAME}" \
           --region="${REGION}" \
@@ -411,11 +570,11 @@ stage_dashboard() {
           --quiet >/dev/null
       done
     else
-      echo "   -> Note: IAP_ACCESSORS is empty. Grant access in Cloud Console IAP or set IAP_ACCESSORS in config.env."
+      echo "   -> Note: No IAP accessors granted (--iap-accessors is empty/none). Grant access in Cloud Console IAP or set IAP_ACCESSORS."
     fi
   else
     echo "   -> Deploying Cloud Run service ${SERVICE_NAME} with IAM authentication..."
-    gcloud run deploy "${SERVICE_NAME}" \
+    retry_cmd 3 10 gcloud run deploy "${SERVICE_NAME}" \
       --project="${PROJECT_ID}" \
       --region="${REGION}" \
       --image="${image}" \
@@ -434,7 +593,7 @@ stage_dashboard() {
     echo "      gcloud run services proxy ${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID}"
   fi
   echo "   -> Enable per-user GE logs (1-click in Console):"
-  echo "      https://console.cloud.google.com/gemini-enterprise/settings?project=${PROJECT_ID}"
+  echo "      https://console.cloud.google.com/gemini-enterprise/settings/ai-developer-tools?project=${PROJECT_ID}"
 }
 
 stage_verify() {
@@ -466,8 +625,9 @@ stage_verify() {
     meta_state="$(printf '%s' "${dev_resp}" | python3 -c '
 import json, sys
 try:
-    d = json.load(sys.stdin)
-    if "error" in d:
+    raw = sys.stdin.read().strip()
+    d = json.loads(raw) if raw else {}
+    if not d or "error" in d:
         print("check_in_console")
     else:
         cfg = d.get("loggingConfig") or {}
@@ -475,18 +635,11 @@ try:
 except Exception:
     print("check_in_console")
 ')"
-    echo "   [INFO] GE Metadata Logging: ${meta_state} (https://console.cloud.google.com/gemini-enterprise/settings?project=${PROJECT_ID})"
+    echo "   [INFO] GE Metadata Logging: ${meta_state} (https://console.cloud.google.com/gemini-enterprise/settings/ai-developer-tools?project=${PROJECT_ID})"
   fi
 
   local dash_name dash_id
-  dash_name="$(gcloud monitoring dashboards list --project="${PROJECT_ID}" --format=json | python3 -c '
-import json, sys
-target = sys.argv[1]
-for d in json.load(sys.stdin):
-    if d.get("displayName") == target:
-        print(d.get("name", ""))
-        break
-' "${DASHBOARD_DISPLAY_NAME}")"
+  dash_name="$(find_dashboard_info | sed -n '1p')"
   if [ -n "${dash_name}" ]; then
     dash_id="${dash_name##*/}"
     echo "   [OK] Cloud Monitoring dashboard: https://console.cloud.google.com/monitoring/dashboards/builder/${dash_id}?project=${PROJECT_ID}"
@@ -505,7 +658,7 @@ for d in json.load(sys.stdin):
 
 stage_teardown() {
   if [ "${AUTO_YES}" != "true" ]; then
-    read -r -p "Delete Cloud Run service '${SERVICE_NAME}', dashboard '${DASHBOARD_DISPLAY_NAME}', and SA '${SA_EMAIL}' in project '${PROJECT_ID}'? [y/N] " confirm
+    read -r -p "Delete Cloud Run service '${SERVICE_NAME}', dashboard '${DASHBOARD_DISPLAY_NAME}', and SAs '${SA_EMAIL}', '${BUILD_SA_EMAIL}' in project '${PROJECT_ID}'? [y/N] " confirm
     case "${confirm}" in
       [yY]|[yY][eE][sS]) ;;
       *)
@@ -515,26 +668,23 @@ stage_teardown() {
     esac
   fi
 
-  echo "==> [teardown] Removing UI & dashboard resources from ${PROJECT_ID}..."
+  echo "==> [teardown] Removing UI, build SA, & dashboard resources from ${PROJECT_ID}..."
   if gcloud run services describe "${SERVICE_NAME}" --project="${PROJECT_ID}" --region="${REGION}" >/dev/null 2>&1; then
     gcloud run services delete "${SERVICE_NAME}" --project="${PROJECT_ID}" --region="${REGION}" --quiet
   fi
 
   local dash_name
-  dash_name="$(gcloud monitoring dashboards list --project="${PROJECT_ID}" --format=json | python3 -c '
-import json, sys
-target = sys.argv[1]
-for d in json.load(sys.stdin):
-    if d.get("displayName") == target:
-        print(d.get("name", ""))
-        break
-' "${DASHBOARD_DISPLAY_NAME}")"
+  dash_name="$(find_dashboard_info | sed -n '1p')"
   if [ -n "${dash_name}" ]; then
     gcloud monitoring dashboards delete "${dash_name}" --project="${PROJECT_ID}" --quiet
   fi
 
   if gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
     gcloud iam service-accounts delete "${SA_EMAIL}" --project="${PROJECT_ID}" --quiet
+  fi
+
+  if gcloud iam service-accounts describe "${BUILD_SA_EMAIL}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    gcloud iam service-accounts delete "${BUILD_SA_EMAIL}" --project="${PROJECT_ID}" --quiet
   fi
 
   echo "==> Preserved BigQuery datasets (${BQ_DATASET}, ${LINKED_DATASET}), Artifact Registry (${AR_REPO}), and Org Policies."
